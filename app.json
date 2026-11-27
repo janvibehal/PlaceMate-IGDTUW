@@ -1,0 +1,27 @@
+{
+  "expo": {
+    "name": "PlaceMate",
+    "slug": "placemate",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "backgroundColor": "#FFFFFF"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.igdtuw.placemate"
+    },
+    "android": {
+      "package": "com.yourcollege.placemate",
+      "adaptiveIcon": {
+        "foregroundImage": "./logo.png",
+        "backgroundColor": "#FFFFFF"
+      }
+    },
+    "plugins": [
+      "expo-document-picker"
+    ],
+    "icon": "./logo.png"
+  }
+}
