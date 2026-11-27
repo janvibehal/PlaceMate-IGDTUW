@@ -1,12 +1,15 @@
 {
   "expo": {
-    "name": "PlaceMate",
+    "name": "PlaceMate-IGDTUW",
     "slug": "placemate",
     "version": "1.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "splash": {
       "backgroundColor": "#FFFFFF"
+    },
+    "web": {
+      "favicon": "./logo.png"
     },
     "ios": {
       "supportsTablet": true,
@@ -23,6 +26,11 @@
       "expo-document-picker",
       "expo-font"
     ],
-    "icon": "./logo.png"
+    "icon": "./logo.png",
+    "extra": {
+      "eas": {
+        "projectId": "6eb22638-9c59-45cd-9b73-049b7d5dd62b"
+      }
+    }
   }
 }
