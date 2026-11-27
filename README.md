@@ -6,7 +6,14 @@ The project supports three ways to run the app:
 
 - **Web:** Expo web export deployed through Vercel.
 - **Android:** Installable APK builds through Expo Application Services (EAS).
-- **Google Play:** Production Android App Bundle (AAB) builds through EAS, ready for Play Console upload.
+
+# Dowload app from here
+
+link:- https://expo.dev/accounts/janvibehal/projects/placemate/builds/0a501e24-17ae-4432-a990-fe53d3981f7d
+QR:- <p align="center">
+  <img src="./PlaceMate QR.jpg" width="180" alt="PlaceMate Logo"/>
+</p>
+
 
 ## Features
 
