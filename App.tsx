@@ -272,7 +272,7 @@ function Main() {
   // Profile listener failed.
   if (profileError) {
     return (
-      <SafeAreaView
+      <View
         style={{
           flex: 1,
           backgroundColor: '#F7F8F7',
@@ -334,7 +334,7 @@ function Main() {
             Sign out
           </Text>
         </TouchableOpacity>
-      </SafeAreaView>
+      </View>
     );
   }
 
@@ -381,7 +381,7 @@ function Main() {
   };
 
   return (
-    <SafeAreaView
+    <View
       style={{
         flex: 1,
         backgroundColor: '#F7F8F7',
@@ -639,7 +639,7 @@ function Main() {
           </TouchableOpacity>
         ))}
       </View>
-    </SafeAreaView>
+    </View>
   );
 }
 
