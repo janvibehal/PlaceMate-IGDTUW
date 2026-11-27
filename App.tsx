@@ -1,8 +1,10 @@
 
 import React, { useEffect, useState } from 'react';
-
 import {
+  SafeAreaProvider,
   SafeAreaView,
+} from 'react-native-safe-area-context';
+import {
   Text,
   TouchableOpacity,
   View,
@@ -643,8 +645,18 @@ function Main() {
 
 export default function App() {
   return (
-    <AuthProvider>
-      <Main />
-    </AuthProvider>
+    <SafeAreaProvider>
+      <SafeAreaView
+        edges={['top', 'bottom']}
+        style={{
+          flex: 1,
+          backgroundColor: '#F7F8F7',
+        }}
+      >
+        <AuthProvider>
+          <Main />
+        </AuthProvider>
+      </SafeAreaView>
+    </SafeAreaProvider>
   );
 }
