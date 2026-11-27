@@ -10,8 +10,9 @@ The project supports three ways to run the app:
 # Dowload app from here
 
 link:- https://expo.dev/accounts/janvibehal/projects/placemate/builds/0a501e24-17ae-4432-a990-fe53d3981f7d
+<br>
 QR:- <p align="center">
-  <img src="./PlaceMate QR.jpg" width="180" alt="PlaceMate Logo"/>
+  <img src="./PlaceMate QR.png" width="180" alt="PlaceMate Logo"/>
 </p>
 
 
