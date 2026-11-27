@@ -1,5 +1,5 @@
 import React, {useEffect, useState} from 'react';
-import {ActivityIndicator, Alert, Text, TouchableOpacity, View} from 'react-native';
+import {ActivityIndicator, Text, TouchableOpacity, View} from 'react-native';
 import {useAuth} from '../context/AuthContext';
 import {createDriveAndNotify, watchDrives, deleteDriveAndRelatedData} from '../lib/data';
 import {Drive, ProcessRound} from '../types';
@@ -27,6 +27,7 @@ export default function CoordinatorScreen() {
   const [drives, setDrives] = useState<Drive[]>([]);
   const [publishedExpanded, setPublishedExpanded] = useState(false);
   const [deletingId, setDeletingId] = useState<string|null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string|null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [loadingDrives, setLoadingDrives] = useState(true);
@@ -68,8 +69,9 @@ export default function CoordinatorScreen() {
       deadline:deadline || undefined, rounds, published:true, createdBy:profile!.uid,
     };
     try {
-      const id = await createDriveAndNotify(drive);
-      setFeedback({kind:'success', title:'Drive published successfully', message:`${companyName} is now live in Published Drives and the student Companies section.`});
+      const result = await createDriveAndNotify(drive);
+      const id = result.id;
+      setFeedback({kind:'success', title:'Drive published successfully', message: `${companyName} is now live in Companies and Alerts for every signed-in account.`});
       setFormOpen(false);
       reset();
       setPublishedExpanded(true);
@@ -116,7 +118,7 @@ export default function CoordinatorScreen() {
         <DateTimeField label="Application deadline (optional)" value={deadline} onChange={setDeadline} mode="date"/>
         <View style={{backgroundColor:'#F5F7F5',padding:12,borderRadius:12,marginTop:2}}><Text style={{color:C.muted,fontSize:12,lineHeight:18}}>JD PDF upload is unavailable on the Firebase Spark plan. You can still publish the drive without a PDF.</Text></View>
         <View style={{height:1,backgroundColor:C.line,marginVertical:17}}/>
-        <View style={{flexDirection:'row',justifyContent:'space-between',alignItems:'center',marginBottom:10}}><Text style={{fontSize:16,fontWeight:'850',color:C.navy}}>Recruitment rounds</Text><Pill text={`${rounds.length} added`}/></View>
+        <View style={{flexDirection:'row',justifyContent:'space-between',alignItems:'center',marginBottom:10}}><Text style={{fontSize:16,fontWeight:'800',color:C.navy}}>Recruitment rounds</Text><Pill text={`${rounds.length} added`}/></View>
         {rounds.map((round,index)=><View key={round.id} style={{borderWidth:1,borderColor:C.line,borderRadius:14,padding:12,marginBottom:12}}>
           <View style={{flexDirection:'row',justifyContent:'space-between',alignItems:'center',marginBottom:10}}><Text style={{fontWeight:'800',color:C.navy}}>Round {index+1}</Text><TouchableOpacity onPress={()=>setRounds(previous=>previous.filter(item=>item.id!==round.id))} style={{padding:5}}><Text style={{fontSize:19,color:C.red}}>⌫</Text></TouchableOpacity></View>
           <Field label="Round name (optional)" value={round.name} onChangeText={value=>updateRound(round.id,'name',value)} placeholder="e.g. Technical interview"/>
@@ -150,24 +152,30 @@ export default function CoordinatorScreen() {
         <Text style={{fontSize:11,color:C.muted,marginTop:10}}>{formatPosted(d.createdAt)}</Text>
         <View style={{height:1,backgroundColor:C.line,marginVertical:11}}/>
         <View style={{flexDirection:'row',flexWrap:'wrap',gap:7}}>{d.offerType&&<Pill text={d.offerType}/>}{d.minCgpa!==undefined&&<Pill text={`CGPA ${Number(d.minCgpa).toFixed(2)}`}/>}{d.deadline&&<Pill text={`Deadline ${d.deadline}`}/>}<Pill text={`${d.rounds?.length||0} rounds`}/></View>
-        <TouchableOpacity
-          disabled={deletingId===d.id}
-          onPress={() => Alert.alert('Delete company drive?', `This will permanently delete ${d.companyName} from student Companies, remove linked student applications and remove its alerts. This cannot be undone.`, [
-            {text:'Cancel',style:'cancel'},
-            {text:'Delete drive',style:'destructive',onPress:async()=>{
+        {confirmDeleteId===d.id ? <View style={{marginTop:14,padding:12,borderRadius:12,backgroundColor:'#FFF0EF',borderWidth:1,borderColor:'#F2C5C1'}}>
+          <Text style={{color:C.red,fontWeight:'800'}}>Delete this drive permanently?</Text>
+          <Text style={{color:C.muted,fontSize:12,lineHeight:18,marginTop:5}}>Its applications and alerts will also be deleted for every account.</Text>
+          <View style={{flexDirection:'row',gap:8,marginTop:10}}>
+            <View style={{flex:1}}><Btn title="Cancel" secondary onPress={()=>setConfirmDeleteId(null)} disabled={deletingId===d.id}/></View>
+            <View style={{flex:1}}><Btn title={deletingId===d.id?'Deleting…':'Delete permanently'} onPress={async()=>{
+              if(deletingId===d.id)return;
               setDeletingId(d.id);
               try {
                 await deleteDriveAndRelatedData(d);
                 setFeedback({kind:'success',title:'Drive deleted',message:`${d.companyName} and its linked applications and alerts have been deleted.`});
+                setConfirmDeleteId(null);
               } catch(error:any) {
                 setFeedback({kind:'error',title:'Drive could not be deleted',message:error?.message||'Please try again.'});
               } finally {setDeletingId(null);}
-            }}
-          ])}
+            }} disabled={deletingId===d.id}/></View>
+          </View>
+        </View> : <TouchableOpacity
+          disabled={deletingId===d.id}
+          onPress={() => setConfirmDeleteId(d.id)}
           style={{marginTop:14,paddingVertical:11,paddingHorizontal:13,borderRadius:11,backgroundColor:'#FFF0EF',alignItems:'center',opacity:deletingId===d.id?0.5:1}}
         >
-          <Text style={{color:C.red,fontWeight:'800'}}>{deletingId===d.id?'Deleting…':'⌫  Delete published drive'}</Text>
-        </TouchableOpacity>
+          <Text style={{color:C.red,fontWeight:'800'}}>⌫  Delete published drive</Text>
+        </TouchableOpacity>}
       </Card>))}
     </>
   </Page>;

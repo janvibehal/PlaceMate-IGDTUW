@@ -1,58 +1,15 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    function signedIn() {
-      return request.auth != null;
-    }
-    function isAdmin() {
-      return signedIn() && request.auth.token.admin == true;
+    function signedIn() { return request.auth != null; }
+    function userExists(uid) {
+      return exists(/databases/$(database)/documents/users/$(uid));
     }
     function isCoordinator() {
-      return signedIn()
-        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+      return signedIn() && userExists(request.auth.uid)
         && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.coordinatorApproved == true
-        && (
-          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'coordinator'
-          || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.roles.hasAny(['coordinator'])
-        );
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.roles.hasAny(['coordinator']);
     }
-    function isDriveOwner() {
-      return signedIn() && resource.data.createdBy == request.auth.uid;
-    }
-
-    match /users/{uid} {
-      allow create: if signedIn()
-        && request.auth.uid == uid
-        && request.resource.data.role == 'student'
-        && request.resource.data.roles == ['student']
-        && request.resource.data.coordinatorApproved == false;
-
-      allow read: if signedIn() && (request.auth.uid == uid || isCoordinator() || isAdmin());
-
-      // Students may edit profile/academic fields, but never their own roles or approvals.
-      allow update: if isAdmin() || (
-        request.auth.uid == uid
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'name', 'branch', 'semesters', 'activeBacklogs', 'deadBacklogs',
-          'cgpa', 'profileComplete', 'updatedAt'
-        ])
-      );
-      allow delete: if isAdmin();
-    }
-
-    match /coordinatorRequests/{requestId} {
-      allow read: if isAdmin();
-      allow write: if false;
-    }
-
-    match /drives/{driveId} {
-      allow read: if signedIn();
-      allow create: if isCoordinator()
-        && request.resource.data.createdBy == request.auth.uid
-        && request.resource.data.published == true;
-      allow update, delete: if isAdmin() || isCoordinator();
-    }
-
     function eligibleForDrive(driveId) {
       let user = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
       let drive = get(/databases/$(database)/documents/drives/$(driveId)).data;
@@ -63,42 +20,62 @@ service cloud.firestore {
         && (!('activeBacklogsAllowed' in drive) || drive.activeBacklogsAllowed == true || user.activeBacklogs == 0)
         && (!('deadBacklogsAllowed' in drive) || drive.deadBacklogsAllowed == true || user.deadBacklogs == 0);
     }
+    function ownsDrive(driveId) {
+      return exists(/databases/$(database)/documents/drives/$(driveId))
+        && get(/databases/$(database)/documents/drives/$(driveId)).data.createdBy == request.auth.uid;
+    }
+
+    match /users/{uid} {
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.role == 'student'
+        && request.resource.data.roles == ['student']
+        && request.resource.data.coordinatorApproved == false;
+      allow read: if signedIn() && (request.auth.uid == uid || isCoordinator());
+      allow update: if request.auth.uid == uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'name','branch','semesters','activeBacklogs','deadBacklogs','cgpa','profileComplete','updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    match /drives/{driveId} {
+      allow read: if signedIn();
+      allow create: if isCoordinator()
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.published == true;
+      allow update: if isCoordinator() && resource.data.createdBy == request.auth.uid;
+      allow delete: if isCoordinator() && resource.data.createdBy == request.auth.uid;
+    }
 
     match /applications/{applicationId} {
       allow read: if signedIn() && (
-        resource.data.userId == request.auth.uid || isCoordinator() || isAdmin()
+        resource.data.userId == request.auth.uid || isCoordinator()
       );
       allow create: if signedIn()
         && request.resource.data.userId == request.auth.uid
-        && request.resource.data.status == 'Applied';
-      allow update: if isCoordinator() || isAdmin() || (
-        signedIn()
-        && resource.data.userId == request.auth.uid
+        && request.resource.data.status == 'Applied'
+        && request.resource.data.driveId is string
+        && userExists(request.auth.uid)
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.roles.hasAny(['student'])
+        && eligibleForDrive(request.resource.data.driveId);
+      allow update: if isCoordinator() || (
+        signedIn() && resource.data.userId == request.auth.uid
         && request.resource.data.userId == request.auth.uid
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','updatedAt'])
       );
-      // A coordinator may remove application records linked to their own drive.
-      allow delete: if isAdmin() || (
-        isCoordinator()
-        && exists(/databases/$(database)/documents/drives/$(resource.data.driveId))
-        && get(/databases/$(database)/documents/drives/$(resource.data.driveId)).data.createdBy == request.auth.uid
-      );
+      allow delete: if isCoordinator() && ownsDrive(resource.data.driveId);
     }
 
+    // Legacy personal notifications are retained for old records only.
+    // New drive announcements are generated from the shared drives collection.
     match /notifications/{notificationId} {
-      allow read: if signedIn() && (
-        resource.data.userId == request.auth.uid
-        || (isCoordinator() && resource.data.driveId is string)
-      );
-      allow create: if isCoordinator()
-        && request.resource.data.createdBy == request.auth.uid;
-      allow update: if signedIn()
-        && resource.data.userId == request.auth.uid
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']);
-      // A coordinator may delete alerts created for their own published drive.
-      allow delete: if isAdmin() || (isCoordinator()
-        && resource.data.driveId is string
-        && exists(/databases/$(database)/documents/drives/$(resource.data.driveId)));
+      allow read: if signedIn() && resource.data.userId == request.auth.uid;
+      allow create, update: if false;
+      allow delete: if isCoordinator() && ownsDrive(resource.data.driveId);
+    }
+
+    match /coordinatorRequests/{requestId} {
+      allow read, write: if false;
     }
   }
 }

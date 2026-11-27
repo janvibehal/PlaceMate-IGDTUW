@@ -97,3 +97,41 @@ CGPA is calculated by the app and is not manually editable. Profile completion r
 - Review the Firestore rules and test them with the Firebase Emulator Suite before production use.
 - Enrollment-number uniqueness is not currently guaranteed by a trusted transaction; do not treat it as a production-grade uniqueness constraint until server-side enforcement is added.
 - Cloud Functions deployment and Firebase Storage availability may require Blaze billing for this project.
+
+## Recent reliability and UI repair (27 Nov 2026)
+
+- Added the missing `watchMyApplications` Firestore listener used by Companies and Tracker.
+- Application creation now uses a deterministic student+drive document ID and a Firestore transaction to prevent duplicate applications.
+- Drive publishing returns a separate notification-delivery result, so a drive can be reported as published even if alert fan-out fails.
+- Drive deletion removes linked application and notification records in batches before deleting the drive document. Test with a disposable drive first; chunked deletion is not a single atomic transaction for very large datasets.
+- Student notifications are scoped to the signed-in student's UID.
+- Registration now validates password confirmation and rolls back a newly created Auth user if profile setup or verification email setup fails where Firebase permits it.
+- Firestore application creation rules now invoke the server-side eligibility check.
+- Bottom navigation and shared controls received restrained iOS-inspired spacing, surfaces and selected states.
+
+### Firebase notes
+
+1. Publish the updated `firestore.rules` from this project in Firebase Console → Firestore Database → Rules.
+2. Keep `storage.rules` as-is. Core drive/apply/tracker/alert flows do not require Storage.
+3. Cloud Functions deployment and the callable admin/coordinator approval workflows still require Blaze. On Spark, do not expose role assignment to the client; provision coordinator roles through a trusted Firebase Admin SDK environment or wait until Functions can be deployed.
+4. Notification fan-out currently reads the users collection from the coordinator client and writes student-specific notification documents. Firestore rules restrict this to approved coordinators and prevent students from creating notifications. For a large user base, use a trusted backend/Cloud Function rather than client fan-out.
+
+### Verification status
+
+The source was inspected and patched. A full TypeScript/Expo build and live Firebase/Auth test were not completed in this environment because dependency installation did not finish. Run `npm ci`, `npm run typecheck`, and `npx expo start -c` locally, then test with disposable student/coordinator accounts and a disposable drive before using production data.
+
+
+## Role visibility and account isolation
+- Published company drives are shared listings and are visible to every signed-in role.
+- Only a standard student account sees the Apply action. Approved coordinator and admin accounts can view the same drive cards without applying.
+- Student profile and application listeners are scoped to the signed-in UID. Auth state clears the prior profile immediately when accounts switch.
+- Deleting a drive removes linked application and notification documents before deleting the drive document, so real-time listeners across student, coordinator, and admin accounts remove the associated records.
+
+Coordinator role requests use the `requestCoordinatorRole` callable Cloud Function. The function must be deployed in `asia-south1` and the Firebase project must have billing/Functions enabled. A CORS preflight failure usually means the callable endpoint is not deployed/available or is not configured for the project; it is not fixed by changing Firestore rules.
+
+
+## Current simplified roles and alerts
+- Admin UI, admin custom-claim checks, admin Cloud Functions, and coordinator-request UI have been removed from this build.
+- Student and already-approved coordinator roles remain. To provision a coordinator manually, edit that student's `users/{uid}` document in Firestore and set `roles` to `['student','coordinator']` and `coordinatorApproved` to `true`.
+- Alerts are now a live feed of published drive documents. Every signed-in account can read the same published drives, so an announcement appears automatically without writing one notification document per user. Deleting a drive removes it from Alerts for everyone.
+- Publish the included `firestore.rules` before testing. These rules no longer contain admin access paths.

@@ -13,6 +13,9 @@ const postedAt = (value:any) => {
 
 export default function CompaniesScreen() {
   const {profile} = useAuth();
+  const accountRoles = profile?.roles || (profile?.role ? [profile.role] : ['student']);
+  // Coordinator accounts retain their student role; only true admins cannot apply.
+  const canApply = !!profile && accountRoles.includes('student');
   const [drives,setDrives] = useState<Drive[]>([]);
   const [applications,setApplications] = useState<any[]>([]);
   const [filter,setFilter] = useState<'all'|'eligible'|'not'>('all');
@@ -57,7 +60,12 @@ export default function CompaniesScreen() {
     setApplyingId(drive.id);
     setOptimisticApplied(prev=>new Set(prev).add(drive.id));
     try {
-      await setApplicationStatus(profile.uid,drive,'Applied');
+      const created = await setApplicationStatus(profile.uid,drive,'Applied');
+      if (!created) {
+        setOptimisticApplied(prev=>{const next=new Set(prev);next.delete(drive.id);return next;});
+        Alert.alert('Already applied','This company is already in your Tracker.');
+        return;
+      }
       Alert.alert('Applied successfully',`${drive.companyName} is now in your Tracker.`);
     } catch (e:any) {
       setOptimisticApplied(prev=>{const next=new Set(prev);next.delete(drive.id);return next;});
@@ -90,7 +98,7 @@ export default function CompaniesScreen() {
         <Text style={{color:C.muted,marginTop:5}}>{d.minCgpa!==undefined?`Minimum CGPA: ${Number(d.minCgpa).toFixed(2)}`:'No CGPA cutoff specified'} · {d.deadline?`Apply by: ${d.deadline}`:'No deadline specified'}</Text>
         {!eligibility.eligible&&<View style={{backgroundColor:'#E0E4E0',padding:10,borderRadius:9,marginTop:10}}><Text style={{fontWeight:'700',color:'#657067'}}>Eligibility criteria not met</Text>{eligibility.reasons.map(reason=><Text key={reason} style={{color:'#657067',fontSize:12,marginTop:3}}>• {reason}</Text>)}</View>}
         {!!d.rounds?.length&&<><Text style={{fontWeight:'800',color:C.navy,marginTop:12}}>Recruitment process</Text>{d.rounds.map((round,index)=><Text key={round.id} style={{color:C.muted,fontSize:12,marginTop:5}}>{index+1}. {round.name||'Round'}{round.date?` · ${round.date}`:''}{round.time?` · ${round.time}`:''}{round.mode?` · ${round.mode}`:''}{round.venue?` · ${round.venue}`:''}</Text>)}</>}
-        <Btn title={isApplied?'Applied ✓':isApplying?'Applying…':'Apply'} onPress={()=>apply(d)} disabled={!eligibility.eligible||isApplied||isApplying} secondary={!eligibility.eligible||isApplied}/>
+        {canApply && <Btn title={isApplied?'Applied ✓':isApplying?'Applying…':'Apply'} onPress={()=>apply(d)} disabled={!eligibility.eligible||isApplied||isApplying} secondary={!eligibility.eligible||isApplied}/>}
       </Card>;
     })}
   </Page>;
