@@ -1,137 +1,195 @@
 # PlaceMate — IGDTUW Placement Companion
 
-PlaceMate is an Expo React Native application backed by Firebase Authentication and Cloud Firestore. It includes student profiles, credit-weighted CGPA, recruitment drives, eligibility checks, application tracking, in-app notifications, coordinator access requests, and a separate administrator console.
+PlaceMate is an Expo + React Native application for IGDTUW students and approved placement coordinators. It uses Firebase Authentication and Cloud Firestore.
 
-## Run the app
+## Current features
 
-```bash
-npm install
-npx expo start
+- Student registration with an IGDTUW email address and email verification.
+- Student profile and academic records, including credit-weighted CGPA.
+- Shared recruitment-drive feed visible to all signed-in accounts.
+- Eligibility checks based on year, CGPA and backlog criteria.
+- Student applications and a personal application tracker.
+- Alerts feed built from published drives.
+- Red unread-count badge on the Alerts tab. The badge counts published drives not yet opened in Alerts; opening Alerts marks the currently published drives as read.
+- Coordinator workspace for publishing and deleting drives.
+- Approved coordinators retain student access and can apply if eligible.
+
+## Roles in this build
+
+There is no admin screen, admin role, admin custom-claim workflow, or coordinator-request workflow in this version.
+
+Public signup creates student accounts only. To grant coordinator access, provision the existing student's Firestore profile through the Firebase Console or another trusted administrative environment.
+
+For `users/{uid}`, set:
+
+```json
+{
+  "roles": ["student", "coordinator"],
+  "coordinatorApproved": true
+}
 ```
 
-Use Expo Go to test on a phone, or run `npm run web` to test in a browser.
+Do not allow users to edit these role fields from the client. The provided Firestore rules restrict profile updates to ordinary profile/academic fields.
+
+## Requirements
+
+- Node.js LTS
+- npm
+- Expo CLI through `npx`
+- A Firebase project with Email/Password Authentication and Cloud Firestore enabled
+
+## Run locally
+
+From the project root:
+
+```bash
+npm ci
+npm run typecheck
+npx expo start -c
+```
+
+For the browser:
+
+```bash
+npx expo start --web
+```
+
+For a phone, scan the Expo QR code with Expo Go. Test the web and mobile layouts separately before release.
 
 ## Firebase setup
 
-The app is configured for the Firebase project `placemate-igdtuw` and uses the `asia-south1` region.
+This source is configured for the Firebase project `placemate-igdtuw`.
 
-1. Enable **Authentication → Email/Password**.
-2. Create a **Cloud Firestore** database.
-3. Publish the repository's `firestore.rules`.
-4. The app accepts student registration only for `@igdtuw.ac.in` email addresses. Students must verify their email before signing in.
-5. Firebase Storage is used only for the existing coordinator Job Description PDF upload. Resume upload/profile functionality has been removed.
+1. In Firebase Console, open **Authentication → Sign-in method** and enable **Email/Password**.
+2. In **Authentication → Settings → Authorized domains**, ensure `localhost` and your production web domain are listed.
+3. Create/confirm the Cloud Firestore database.
+4. Open **Firestore Database → Rules** and publish the `firestore.rules` file included here.
+5. If the project uses Firebase Storage for JD PDFs, publish `storage.rules` and verify Storage is enabled for the Firebase project. Storage availability and billing requirements depend on the Firebase plan and current Firebase terms.
 
-## Roles and administrator provisioning
+The app's Firebase web configuration is in `src/lib/firebase.ts`. Firebase web API keys identify the project; Firestore and Storage security must be enforced by Firebase Rules, not by hiding the API key.
 
-Public signup always creates a student account. It does not expose an administrator or coordinator signup choice.
+### Firestore collections
 
-Coordinator requests and approvals are handled by trusted callable Cloud Functions. Role assignments are enforced through Firebase Authentication custom claims (`admin` and `coordinator`); a role field stored in a client-editable profile is not treated as authorization.
+- `users/{uid}` — student profile, academic information and coordinator role fields.
+- `drives/{driveId}` — published company drives. All signed-in users can read published drives.
+- `applications/{applicationId}` — student applications, using a deterministic student-and-drive ID.
+- `notifications/{notificationId}` — legacy notification records. New drive announcements are read from the shared `drives` collection.
+- `coordinatorRequests/{requestId}` — retained only for legacy compatibility; coordinator request workflow is not active in this build.
 
-### Provision the two initial administrators
+### Alerts and unread badge behaviour
 
-The following accounts are the only initial administrators:
+- The Alerts tab listens to published drives in real time.
+- The red badge counts currently published drive IDs that are not in the account's local read list.
+- Opening Alerts marks all currently loaded published drives as read.
+- A drive published after Alerts is closed increments the badge.
+- Deleting a drive removes it from the feed and therefore from the unread count.
+- Read state is stored in AsyncStorage on the current device, separately per signed-in UID. It is not synchronized across devices or browsers. Clearing app/browser storage resets that device's read state.
 
-- `janvi076btcse23@igdtuw.ac.in`
-- `anjali025btcse23@igdtuw.ac.in`
+## Deploy the web app (Vercel)
 
-Create these accounts manually in Firebase Authentication (not through the public signup form). The provisioning script below prints an email-verification link if an account is not yet verified; open the link and rerun the script.
+The simplest way to make the browser version available through a public URL is to deploy the Expo web export to Vercel.
 
-Install and deploy Cloud Functions:
+### 1. Push the project to GitHub
+
+Commit and push the complete project, including `package.json`, `package-lock.json`, `app.json`, `tsconfig.json`, `src/`, `firestore.rules`, and `storage.rules`.
+
+Do not commit service-account JSON files, private keys, or local `.env` files.
+
+### 2. Deploy to Vercel
+
+1. Sign in to Vercel and choose **Add New → Project**.
+2. Import the PlaceMate GitHub repository.
+3. Configure:
+   - **Framework Preset:** Other
+   - **Install Command:** `npm ci`
+   - **Build Command:** `npx expo export --platform web`
+   - **Output Directory:** `dist`
+4. Deploy.
+5. Open the generated Vercel URL and test registration, sign-in, drive visibility, applying, tracker and Alerts.
+
+You can also deploy from a terminal after installing the Vercel CLI:
 
 ```bash
-cd functions
 npm install
-cd ..
+npx expo export --platform web
+npx vercel
+```
+
+Follow the Vercel prompts and select `dist` as the output directory if asked. For production deployment:
+
+```bash
+npx vercel --prod
+```
+
+### 3. Authorize the production domain in Firebase
+
+After Vercel gives you a URL:
+
+1. Open Firebase Console → Authentication → Settings → Authorized domains.
+2. Add the exact Vercel hostname, for example `your-project.vercel.app` (without `https://` or a path).
+3. If using a custom domain, add that hostname too.
+4. Reload the deployed app and test email/password sign-in and verification flows.
+
+### 4. Publish Firestore rules
+
+The deployed frontend uses the live Firebase project immediately; deploying the website does not publish Firestore rules.
+
+In Firebase Console → Firestore Database → Rules, publish the contents of this repository's `firestore.rules`. Alternatively, with Firebase CLI configured for the correct project:
+
+```bash
 npm install -g firebase-tools
 firebase login
-firebase use --add
-firebase deploy --only functions,firestore:rules
+firebase deploy --only firestore:rules --project placemate-igdtuw
 ```
 
-**Important:** Firebase Cloud Functions deployment requires the Firebase project's Blaze (pay-as-you-go) plan. Set billing budgets/alerts before enabling it. The callable functions are required for secure in-app coordinator approval and role changes; the client app deliberately cannot grant itself a role.
-
-After the two admin accounts exist and their email addresses are verified, download a service-account key from Firebase Project Settings → Service Accounts. Keep the JSON file outside the repository and never commit it. Then run from the `functions` directory:
+Only deploy Storage rules if Storage is configured and the app uses the JD upload feature:
 
 ```bash
-# Windows PowerShell
-$env:GOOGLE_APPLICATION_CREDENTIALS="C:\path\to\service-account.json"
-node set-admins.js
-
-# macOS / Linux
-export GOOGLE_APPLICATION_CREDENTIALS="/path/to/service-account.json"
-node set-admins.js
+firebase deploy --only storage --project placemate-igdtuw
 ```
 
-The script checks that each account's email is verified, then assigns the `admin` custom claim. It also creates/updates the corresponding Firestore profile document. Re-run it only when intentionally provisioning the initial administrator accounts.
+### 5. Update the live site after code changes
 
-## Role workflows
+Commit and push changes to the connected GitHub branch. Vercel will automatically build and deploy again. If deploying manually, run:
 
-- Students submit a coordinator request from their Profile page.
-- Cloud Functions create the pending request and notify the configured administrators.
-- Admins approve or reject requests from the Admin tab.
-- Admins can also grant or revoke coordinator access directly for any existing student.
-- Approved coordinators keep their student role and see both student and coordinator features.
-- Revocation removes only coordinator access; it does not remove the student's account.
+```bash
+npx expo export --platform web
+npx vercel --prod
+```
 
-## Academic profile and CGPA
+## Optional: build a mobile app
 
-Students can add up to eight semester records. Each record contains SGPA (0–10, up to two decimal places) and credits.
+The current deployment steps publish the web app, not an installable Android/iOS binary. For native app builds, configure Expo Application Services (EAS), then use:
 
-`CGPA = sum(SGPA × semester credits) / sum(semester credits)`
+```bash
+npx eas-cli login
+npx eas-cli build:configure
+npx eas-cli build --platform android
+```
 
-CGPA is calculated by the app and is not manually editable. Profile completion requires personal details, branch, backlog details, and all semester results applicable to the student's current year (semesters 1–5 for third year; semesters 1–7 for fourth year). Future semester results are not required for profile completion.
+An iOS build requires the appropriate Apple Developer account and signing setup.
 
-## Firestore collections
+## Before sharing the live URL
 
-- `users/{uid}` — student profile and academic data
-- `drives/{driveId}` — published recruitment drives
-- `applications/{applicationId}` — application status
-- `notifications/{notificationId}` — in-app notifications
-- `coordinatorRequests/{requestId}` — coordinator access requests (written by trusted functions; admin-readable)
+Test with separate disposable accounts:
 
-## Security notes
+1. Register and verify two student accounts.
+2. Confirm each account sees its own profile and tracker data.
+3. Provision a test coordinator using the trusted Firestore role update described above.
+4. Publish a test drive as coordinator.
+5. Confirm both students see the drive and the Alerts badge increments.
+6. Open Alerts and confirm the badge clears.
+7. Publish another drive and confirm the badge increments again.
+8. Apply as an eligible student and confirm the application appears only in that student's Tracker.
+9. Delete the test drive and confirm it disappears from Companies and Alerts for all accounts.
 
-- Never place a Firebase Admin SDK service-account key in the mobile app or commit it to Git.
-- Firestore rules protect role fields from client-side changes.
-- Admin/coordinator privileges are based on custom claims set by trusted Admin SDK code.
-- Review the Firestore rules and test them with the Firebase Emulator Suite before production use.
-- Enrollment-number uniqueness is not currently guaranteed by a trusted transaction; do not treat it as a production-grade uniqueness constraint until server-side enforcement is added.
-- Cloud Functions deployment and Firebase Storage availability may require Blaze billing for this project.
+Do not test destructive deletion against real placement data.
 
-## Recent reliability and UI repair (27 Nov 2026)
+## Known limitations
 
-- Added the missing `watchMyApplications` Firestore listener used by Companies and Tracker.
-- Application creation now uses a deterministic student+drive document ID and a Firestore transaction to prevent duplicate applications.
-- Drive publishing returns a separate notification-delivery result, so a drive can be reported as published even if alert fan-out fails.
-- Drive deletion removes linked application and notification records in batches before deleting the drive document. Test with a disposable drive first; chunked deletion is not a single atomic transaction for very large datasets.
-- Student notifications are scoped to the signed-in student's UID.
-- Registration now validates password confirmation and rolls back a newly created Auth user if profile setup or verification email setup fails where Firebase permits it.
-- Firestore application creation rules now invoke the server-side eligibility check.
-- Bottom navigation and shared controls received restrained iOS-inspired spacing, surfaces and selected states.
-
-### Firebase notes
-
-1. Publish the updated `firestore.rules` from this project in Firebase Console → Firestore Database → Rules.
-2. Keep `storage.rules` as-is. Core drive/apply/tracker/alert flows do not require Storage.
-3. Cloud Functions deployment and the callable admin/coordinator approval workflows still require Blaze. On Spark, do not expose role assignment to the client; provision coordinator roles through a trusted Firebase Admin SDK environment or wait until Functions can be deployed.
-4. Notification fan-out currently reads the users collection from the coordinator client and writes student-specific notification documents. Firestore rules restrict this to approved coordinators and prevent students from creating notifications. For a large user base, use a trusted backend/Cloud Function rather than client fan-out.
-
-### Verification status
-
-The source was inspected and patched. A full TypeScript/Expo build and live Firebase/Auth test were not completed in this environment because dependency installation did not finish. Run `npm ci`, `npm run typecheck`, and `npx expo start -c` locally, then test with disposable student/coordinator accounts and a disposable drive before using production data.
-
-
-## Role visibility and account isolation
-- Published company drives are shared listings and are visible to every signed-in role.
-- Only a standard student account sees the Apply action. Approved coordinator and admin accounts can view the same drive cards without applying.
-- Student profile and application listeners are scoped to the signed-in UID. Auth state clears the prior profile immediately when accounts switch.
-- Deleting a drive removes linked application and notification documents before deleting the drive document, so real-time listeners across student, coordinator, and admin accounts remove the associated records.
-
-Coordinator role requests use the `requestCoordinatorRole` callable Cloud Function. The function must be deployed in `asia-south1` and the Firebase project must have billing/Functions enabled. A CORS preflight failure usually means the callable endpoint is not deployed/available or is not configured for the project; it is not fixed by changing Firestore rules.
-
-
-## Current simplified roles and alerts
-- Admin UI, admin custom-claim checks, admin Cloud Functions, and coordinator-request UI have been removed from this build.
-- Student and already-approved coordinator roles remain. To provision a coordinator manually, edit that student's `users/{uid}` document in Firestore and set `roles` to `['student','coordinator']` and `coordinatorApproved` to `true`.
-- Alerts are now a live feed of published drive documents. Every signed-in account can read the same published drives, so an announcement appears automatically without writing one notification document per user. Deleting a drive removes it from Alerts for everyone.
-- Publish the included `firestore.rules` before testing. These rules no longer contain admin access paths.
+- The Alerts unread/read state is local to each browser/device, not synchronized across devices.
+- The red badge counts unread published drives, not per-user notification documents.
+- Drive deletion removes linked application records in batches before deleting the drive. Very large deletions are not one atomic transaction.
+- Coordinator provisioning is manual in this build; there is no in-app admin approval flow.
+- The web deployment does not itself deploy Firebase rules or enable Firebase services.
+- Run `npm run typecheck` and complete the manual Firebase tests above before sharing the app with users.
