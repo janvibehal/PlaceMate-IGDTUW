@@ -13,7 +13,7 @@
       "bundleIdentifier": "com.igdtuw.placemate"
     },
     "android": {
-      "package": "com.yourcollege.placemate",
+      "package": "com.igdtuw.placemate",
       "adaptiveIcon": {
         "foregroundImage": "./logo.png",
         "backgroundColor": "#FFFFFF"

@@ -4,3 +4,4 @@ dist/
 web-build/
 .env
 .DS_Store
+\nfunctions/node_modules/\nservice-account*.json\n*-service-account*.json\n

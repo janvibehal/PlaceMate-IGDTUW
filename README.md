@@ -1,69 +1,99 @@
-# PlaceMate — Expo + Firebase MVP
+# PlaceMate — IGDTUW Placement Companion
 
-A React Native Android/iOS placement app with student profiles, credit-weighted CGPA, resume upload, company drives, rule-based eligibility, in-app notifications and coordinator-managed application status.
+PlaceMate is an Expo React Native application backed by Firebase Authentication and Cloud Firestore. It includes student profiles, credit-weighted CGPA, recruitment drives, eligibility checks, application tracking, in-app notifications, coordinator access requests, and a separate administrator console.
 
-## 1. Prerequisites
-- Node.js LTS
-- Expo Go on your phone (or Android Studio / Xcode for simulators)
-- A Firebase project
+## Run the app
 
-## 2. Install and run
 ```bash
 npm install
 npx expo start
 ```
-Scan the QR code with Expo Go. For an Android emulator use `npm run android`; for iOS simulator use `npm run ios` (macOS required).
 
-## 3. Configure Firebase
-1. Create a Firebase project at https://console.firebase.google.com/.
-2. Add a **Web app** in Project settings and copy its config.
-3. Replace the placeholder values in `src/lib/firebase.ts`.
-4. Enable **Authentication → Email/Password**.
-5. Create a **Cloud Firestore** database.
-6. Enable **Storage**.
-7. Publish `firestore.rules` in Firestore Rules and `storage.rules` in Storage Rules.
+Use Expo Go to test on a phone, or run `npm run web` to test in a browser.
 
-For a real college-only release, set `COLLEGE_EMAIL_DOMAIN` in `src/screens/AuthScreen.tsx` to your institution's domain. The current default accepts any email for prototype testing. Firebase email/password auth verifies account credentials, but this MVP does not yet send a separate email-verification link.
+## Firebase setup
 
-## 4. Coordinator approval
-Registration allows a user to request the T&P Coordinator role, but the account is not trusted automatically. To approve a coordinator for the MVP, use Firebase Console → Firestore → `users` → that user's UID document and set:
-```json
-{ "coordinatorApproved": true }
+The app is configured for the Firebase project `placemate-igdtuw` and uses the `asia-south1` region.
+
+1. Enable **Authentication → Email/Password**.
+2. Create a **Cloud Firestore** database.
+3. Publish the repository's `firestore.rules`.
+4. The app accepts student registration only for `@igdtuw.ac.in` email addresses. Students must verify their email before signing in.
+5. Firebase Storage is used only for the existing coordinator Job Description PDF upload. Resume upload/profile functionality has been removed.
+
+## Roles and administrator provisioning
+
+Public signup always creates a student account. It does not expose an administrator or coordinator signup choice.
+
+Coordinator requests and approvals are handled by trusted callable Cloud Functions. Role assignments are enforced through Firebase Authentication custom claims (`admin` and `coordinator`); a role field stored in a client-editable profile is not treated as authorization.
+
+### Provision the two initial administrators
+
+The following accounts are the only initial administrators:
+
+- `janvi076btcse23@igdtuw.ac.in`
+- `anjali025btcse23@igdtuw.ac.in`
+
+Create these accounts manually in Firebase Authentication (not through the public signup form). The provisioning script below prints an email-verification link if an account is not yet verified; open the link and rerun the script.
+
+Install and deploy Cloud Functions:
+
+```bash
+cd functions
+npm install
+cd ..
+npm install -g firebase-tools
+firebase login
+firebase use --add
+firebase deploy --only functions,firestore:rules
 ```
-The role must remain `coordinator`. The Firestore rules prevent the user from approving themselves through the app. For production, move approval to a trusted Cloud Function or admin-only backend and use custom claims.
 
-## 5. CGPA logic
-Each semester stores `semester`, `sgpa`, and `credits`. CGPA is:
-`sum(SGPA × semester credits) / sum(semester credits)`.
-The app does not accept a manually entered CGPA. For 3rd year, profile entry is limited to semesters 1–5; for 4th year, semesters 1–7. Only semesters actually completed should be added. Confirm the exact academic rule and credit basis with your university before using this for official eligibility decisions.
+**Important:** Firebase Cloud Functions deployment requires the Firebase project's Blaze (pay-as-you-go) plan. Set billing budgets/alerts before enabling it. The callable functions are required for secure in-app coordinator approval and role changes; the client app deliberately cannot grant itself a role.
 
-## 6. MVP behaviour
-- Students can view eligible and ineligible published drives, with reasons.
-- Eligible notifications are created when a coordinator publishes a drive.
-- Students can add a drive to their tracker as `Interested`.
-- Coordinators can update application status.
-- Coordinator accounts also retain student profile and company browsing features.
+After the two admin accounts exist and their email addresses are verified, download a service-account key from Firebase Project Settings → Service Accounts. Keep the JSON file outside the repository and never commit it. Then run from the `functions` directory:
 
-## 7. Known MVP limitations / next steps
-- In-app notifications only; push notifications are not configured.
-- Coordinator approval is a manual Firebase Console action.
-- Enrollment-number uniqueness should be enforced through a trusted backend transaction before production.
-- This version uses a basic application list; add student name/enrollment joins and filters for coordinator workflows.
-- Company and process dates are text fields; add date/time pickers and deadline validation before release.
-- Email verification, password reset UI, audit logs, drive editing, and automated cleanup are not included.
-- The `applications` collection currently permits a student's initial `Interested` entry and coordinator status changes. Review and tighten rules for a production launch.
+```bash
+# Windows PowerShell
+$env:GOOGLE_APPLICATION_CREDENTIALS="C:\path\to\service-account.json"
+node set-admins.js
 
-## 8. Suggested Firebase collections
-- `users/{uid}` — student identity and academic profile
-- `drives/{driveId}` — company recruitment drives and rounds
-- `applications/{uid_driveId}` — application status
-- `notifications/{notificationId}` — targeted in-app alerts
+# macOS / Linux
+export GOOGLE_APPLICATION_CREDENTIALS="/path/to/service-account.json"
+node set-admins.js
+```
 
-## 9. Important security note
-Never put Firebase Admin SDK credentials or service-account JSON in the mobile app. Client-side Firebase config is expected to be public; security must come from Authentication, Firestore/Storage Rules, App Check, and trusted server-side role management.
+The script checks that each account's email is verified, then assigns the `admin` custom claim. It also creates/updates the corresponding Firestore profile document. Re-run it only when intentionally provisioning the initial administrator accounts.
 
+## Role workflows
 
-## Branding
+- Students submit a coordinator request from their Profile page.
+- Cloud Functions create the pending request and notify the configured administrators.
+- Admins approve or reject requests from the Admin tab.
+- Admins can also grant or revoke coordinator access directly for any existing student.
+- Approved coordinators keep their student role and see both student and coordinator features.
+- Revocation removes only coordinator access; it does not remove the student's account.
 
-The app uses the IGDTUW green-and-white color scheme. The primary brand color is `#035600`. Replace the root-level `logo.png` file with the official IGDTUW logo (keep the exact filename `logo.png`). The logo is used on the login/register screen and the signed-in app header.
-# PlaceMate-IGDTUW
+## Academic profile and CGPA
+
+Students can add up to eight semester records. Each record contains SGPA (0–10, up to two decimal places) and credits.
+
+`CGPA = sum(SGPA × semester credits) / sum(semester credits)`
+
+CGPA is calculated by the app and is not manually editable. Profile completion requires personal details, branch, backlog details, and all semester results applicable to the student's current year (semesters 1–5 for third year; semesters 1–7 for fourth year). Future semester results are not required for profile completion.
+
+## Firestore collections
+
+- `users/{uid}` — student profile and academic data
+- `drives/{driveId}` — published recruitment drives
+- `applications/{applicationId}` — application status
+- `notifications/{notificationId}` — in-app notifications
+- `coordinatorRequests/{requestId}` — coordinator access requests (written by trusted functions; admin-readable)
+
+## Security notes
+
+- Never place a Firebase Admin SDK service-account key in the mobile app or commit it to Git.
+- Firestore rules protect role fields from client-side changes.
+- Admin/coordinator privileges are based on custom claims set by trusted Admin SDK code.
+- Review the Firestore rules and test them with the Firebase Emulator Suite before production use.
+- Enrollment-number uniqueness is not currently guaranteed by a trusted transaction; do not treat it as a production-grade uniqueness constraint until server-side enforcement is added.
+- Cloud Functions deployment and Firebase Storage availability may require Blaze billing for this project.
